@@ -5,15 +5,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
     <title>Contagem Resinas - Final</title>
     
-    <link rel="manifest" href="manifest.json">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link class="apple-touch-icon" href="icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
     <meta name="theme-color" content="#a51c30">
 
     <script>
+        var modoTablet = /(?:^|[?&])modo=tablet(?:&|$)/.test(window.location.search);
+
+        if (!modoTablet) {
+            var manifesto = document.createElement('link');
+            manifesto.rel = 'manifest';
+            manifesto.href = './manifest.json';
+            document.head.appendChild(manifesto);
+
+            var modoApple = document.createElement('meta');
+            modoApple.name = 'apple-mobile-web-app-capable';
+            modoApple.content = 'yes';
+            document.head.appendChild(modoApple);
+
+            var barraApple = document.createElement('meta');
+            barraApple.name = 'apple-mobile-web-app-status-bar-style';
+            barraApple.content = 'black-translucent';
+            document.head.appendChild(barraApple);
+        }
+
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js');
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('./sw.js').catch(function (erro) {
+                    console.warn('Falha ao registrar o service worker:', erro);
+                });
+            });
         }
     </script>
     
@@ -120,7 +140,6 @@
         .no-print {
             margin-bottom: 10px;
             display: flex;
-            gap: 8px;
             flex-wrap: wrap;
             justify-content: center;
             padding: 10px;
@@ -346,6 +365,7 @@
         }
 
         #login-screen {
+            box-sizing: border-box;
             background: linear-gradient(135deg, #f7f2eb 0%, #eee3d6 100%);
             padding: 24px;
         }
@@ -523,7 +543,6 @@
 
         #custom-alert {
             background: rgba(54,38,31,.58);
-            backdrop-filter: blur(2px);
         }
 
         .alert-content {
@@ -586,21 +605,41 @@
         }
 
         /* Botões com tipografia mais leve e mais espaço entre eles */
-        .no-print {
-            gap: 16px !important;
+        .no-print > button {
+            margin: 4px 8px;
+        }
+
+        .rascunho-status {
+            display: none;
+        }
+
+        .rascunho-status:not([hidden]) {
+            display: block;
+        }
+
+        .alert-content .relatorio-texto {
+            box-sizing: border-box;
+            width: 100%;
+            height: 9em;
+            margin-bottom: 12px;
+            font: inherit;
+            color: var(--text);
+        }
+
+        #alert-btns a {
+            display: inline-block;
+            text-decoration: none;
         }
 
         .btn-pdf,
         .btn-email,
         .btn-clear {
             font-weight: 500 !important;
-            margin: 0 !important;
         }
 
         @media (max-width: 900px) {
-            .no-print {
-                gap: 12px !important;
-                padding: 12px !important;
+            .no-print > button {
+                margin: 4px 6px;
             }
 
             .btn-pdf,
@@ -610,6 +649,33 @@
             }
         }
 
+        @page {
+            size: A4 landscape;
+            margin: 7mm;
+        }
+
+        @media print {
+            #app-content {
+                min-height: 0;
+                padding: 0;
+                background: #fff;
+            }
+
+            .container {
+                overflow: visible;
+                padding: 0;
+                border: 0;
+                box-shadow: none;
+            }
+
+            table {
+                min-width: 0;
+            }
+
+            tr {
+                page-break-inside: avoid;
+            }
+        }
     </style>
 </head>
 
@@ -666,7 +732,7 @@
 
             <button
                 class="btn-pdf"
-                onclick="window.print()"
+                onclick="imprimirPDF()"
             >
                 IMPRIMIR PDF
             </button>
@@ -686,6 +752,8 @@
             </button>
 
         </div>
+
+        <p id="rascunho-status" class="no-print rascunho-status" role="status" hidden></p>
 
         <div class="container">
 
@@ -830,7 +898,7 @@
                     <td>
                         <input
                             type="number"
-                            id="sys_glo"
+                            id="sys_valgroup"
                             class="editable res-val"
                             oninput="calc()"
                         >
@@ -839,7 +907,7 @@
                     <td>
                         <input
                             type="number"
-                            id="sys_val"
+                            id="sys_global"
                             class="editable res-val"
                             oninput="calc()"
                         >
@@ -902,14 +970,14 @@
                     </td>
 
                     <td
-                        id="som_glo"
+                        id="som_valgroup"
                         class="res-val"
                     >
                         0.0
                     </td>
 
                     <td
-                        id="som_val"
+                        id="som_global"
                         class="res-val"
                     >
                         0.0
@@ -958,14 +1026,14 @@
                     </td>
 
                     <td
-                        id="dif_glo"
+                        id="dif_valgroup"
                         class="res-val"
                     >
                         0.0
                     </td>
 
                     <td
-                        id="dif_val"
+                        id="dif_global"
                         class="res-val"
                     >
                         0.0
@@ -1070,14 +1138,14 @@
                     </td>
 
                     <td
-                        id="tot_glo"
+                        id="tot_valgroup"
                         class="res-val"
                     >
                         0.0
                     </td>
 
                     <td
-                        id="tot_val"
+                        id="tot_global"
                         class="res-val"
                     >
                         0.0
@@ -1097,7 +1165,7 @@
            PONTOS DE CONTAGEM
         ============================================================ */
 
-        const itens = [
+        var itens = [
 
             {p: "Bag suspenso A + caixa", l: "Abastecimento", c: "1575", type: "PET"},
             {p: "Bag suspenso B + caixa", l: "Abastecimento", c: "1575", type: "PET"},
@@ -1149,138 +1217,60 @@
         ============================================================ */
 
         function render() {
+            var body = document.getElementById('table-body');
+            var linhas = document.createDocumentFragment();
+            var opcoesResina = [
+                '<option value="">-- Selecione a Resina --</option>',
+                '<option value="0010048">0010048 - PCR 0T</option>',
+                '<option value="0010030">0010030 - PCR 10T</option>',
+                '<option value="0010023">0010023 - ACQUAMIX</option>',
+                '<option value="0010066">0010066 - VALGROUP</option>',
+                '<option value="0010080">0010080 - PCR GLOBAL</option>'
+            ].join('');
+            var resinasFixas = {
+                PET: '0010006 - PET',
+                '0T': '0010048 - 0T',
+                '10T': '0010030 - 10T',
+                ACQ: '0010023 - ACQ',
+                VAL: '0010066 - VAL',
+                GLO: '0010080 - GLO'
+            };
 
-            const body = document.getElementById('table-body');
+            itens.forEach(function (item, indice) {
+                var tr = document.createElement('tr');
+                var mix = item.type === 'MIX';
+                var resina = mix
+                    ? '<select id="sel-' + indice + '" class="select-resina" ' +
+                      'onchange="tratarMudancaResina(this, ' + indice + ');calc()">' +
+                      opcoesResina + '</select>'
+                    : '<span style="font-size:11px; font-weight:bold;">' +
+                      resinasFixas[item.type] + '</span>';
+                var proporcoes = [25, 50, 75, 100].map(function (valor) {
+                    return '<td><input type="checkbox" name="m' + indice + '" ' +
+                        'id="chk-' + indice + '-' + valor + '" onclick="unck(this);calc()" ' +
+                        'data-val="' + valor + '"' + (mix ? '' : ' disabled') + '></td>';
+                }).join('');
 
-            body.innerHTML = "";
-
-            itens.forEach((it, i) => {
-
-                const tr = document.createElement('tr');
-
-                const isMix = it.type === "MIX";
-
-                let seletorHtml = "";
-
-                if (isMix) {
-
-                    seletorHtml = `
-                        <select
-                            id="sel-${i}"
-                            class="select-resina"
-                            onchange="tratarMudancaResina(this, ${i});calc()"
-                        >
-                            <option value="">
-                                -- Selecione a Resina --
-                            </option>
-
-                            <option value="0010048">
-                                0010048 - PCR 0T
-                            </option>
-
-                            <option value="0010030">
-                                0010030 - PCR 10T
-                            </option>
-
-                            <option value="0010023">
-                                0010023 - ACQUAMIX
-                            </option>
-
-                            <option value="0010066">
-                                0010066 - VALGROUP
-                            </option>
-
-                            <option value="0010080">
-                                0010080 - PCR GLOBAL
-                            </option>
-
-                        </select>
-                    `;
-
-                } else {
-
-                    let txtFixo = "";
-
-                    if (it.type === "PET")
-                        txtFixo = "0010006 - PET";
-
-                    else if (it.type === "0T")
-                        txtFixo = "0010048 - 0T";
-
-                    else if (it.type === "10T")
-                        txtFixo = "0010030 - 10T";
-
-                    else if (it.type === "ACQ")
-                        txtFixo = "0010023 - ACQ";
-
-                    else if (it.type === "VAL")
-                        txtFixo = "0010066 - VAL";
-
-                    else if (it.type === "GLO")
-                        txtFixo = "0010080 - GLO";
-
-                    seletorHtml = `
-                        <span style="font-size:11px; font-weight:bold;">
-                            ${txtFixo}
-                        </span>
-                    `;
-                }
-
-
-                tr.innerHTML = `
-
-                    <td style="text-align:left; font-weight:bold;">
-                        ${it.p}
-                    </td>
-
-                    <td>
-                        ${it.l}
-                    </td>
-
-                    <td>
-                        ${it.c}
-                    </td>
-
-                    <td>
-                        <input
-                            type="number"
-                            class="peso editable"
-                            id="peso-${i}"
-                            oninput="calc()"
-                            placeholder=""
-                        >
-                    </td>
-
-                    <td>
-                        ${seletorHtml}
-                    </td>
-
-                    ${[25,50,75,100].map(v => `
-                        <td>
-                            <input
-                                type="checkbox"
-                                name="m${i}"
-                                id="chk-${i}-${v}"
-                                onclick="unck(this, ${i});calc()"
-                                data-val="${v}"
-                                ${!isMix ? 'disabled' : ''}
-                            >
-                        </td>
-                    `).join('')}
-
-                    <td class="rv res-val">0.0</td>
-                    <td class="r0 res-val">0.0</td>
-                    <td class="r10 res-val">0.0</td>
-                    <td class="racq res-val">0.0</td>
-                    <td class="rglo res-val">0.0</td>
-                    <td class="rval res-val">0.0</td>
-
-                `;
-
-                body.appendChild(tr);
-
+                tr.innerHTML = [
+                    '<td style="text-align:left; font-weight:bold;">' + item.p + '</td>',
+                    '<td>' + item.l + '</td>',
+                    '<td>' + item.c + '</td>',
+                    '<td><input type="number" class="peso editable" id="peso-' + indice +
+                        '" oninput="calc()"></td>',
+                    '<td>' + resina + '</td>',
+                    proporcoes,
+                    '<td class="rv res-val">0.0</td>',
+                    '<td class="r0 res-val">0.0</td>',
+                    '<td class="r10 res-val">0.0</td>',
+                    '<td class="racq res-val">0.0</td>',
+                    '<td class="rvalgroup res-val">0.0</td>',
+                    '<td class="rglobal res-val">0.0</td>'
+                ].join('');
+                linhas.appendChild(tr);
             });
 
+            body.textContent = '';
+            body.appendChild(linhas);
         }
 
 
@@ -1290,13 +1280,11 @@
 
         function tratarMudancaResina(selectEl, index) {
 
-            const ehAcquamix =
+            var ehAcquamix =
                 selectEl.value === "0010023";
 
-            [25,50,75,100].forEach(v => {
-
-                const chk =
-                    document.getElementById(`chk-${index}-${v}`);
+            [25, 50, 75, 100].forEach(function (v) {
+                var chk = document.getElementById('chk-' + index + '-' + v);
 
                 if (chk && ehAcquamix) {
 
@@ -1320,36 +1308,35 @@
 
         function calc() {
 
-            let tV = 0;
-            let t0 = 0;
-            let t10 = 0;
-            let tAcq = 0;
-            let tGlo = 0;
-            let tVal = 0;
+            var tV = 0;
+            var t0 = 0;
+            var t10 = 0;
+            var tAcq = 0;
+            var tValgroup = 0;
+            var tGlobal = 0;
 
 
-            document
-                .querySelectorAll('#table-body tr')
-                .forEach((tr, i) => {
+            Array.prototype.forEach.call(
+                document.querySelectorAll('#table-body tr'), function (tr, i) {
 
-                    const p =
+                    var p =
                         parseFloat(
                             tr.querySelector('.peso').value
                         ) || 0;
 
-                    const chk =
+                    var chk =
                         tr.querySelector('input:checked');
 
-                    const select =
+                    var select =
                         tr.querySelector('.select-resina');
 
 
-                    let v = 0;
-                    let p0 = 0;
-                    let p10 = 0;
-                    let acq = 0;
-                    let glo = 0;
-                    let valg = 0;
+                    var v = 0;
+                    var p0 = 0;
+                    var p10 = 0;
+                    var acq = 0;
+                    var global = 0;
+                    var valgroup = 0;
 
 
                     if (itens[i].type === "PET") {
@@ -1378,13 +1365,13 @@
 
                     else if (itens[i].type === "GLO") {
 
-                        glo = p;
+                        global = p;
 
                     }
 
                     else if (itens[i].type === "VAL") {
 
-                        valg = p;
+                        valgroup = p;
 
                     }
 
@@ -1407,10 +1394,10 @@
 
                         else if (chk) {
 
-                            let fator =
-                                parseInt(chk.dataset.val) / 100;
+                            var fator =
+                                parseInt(chk.getAttribute('data-val'), 10) / 100;
 
-                            let qMix =
+                            var qMix =
                                 p * fator;
 
                             v =
@@ -1437,7 +1424,7 @@
                                 select.value === "0010066"
                             ) {
 
-                                valg = qMix;
+                                valgroup = qMix;
 
                             }
 
@@ -1445,7 +1432,7 @@
                                 select.value === "0010080"
                             ) {
 
-                                glo = qMix;
+                                global = qMix;
 
                             }
 
@@ -1460,92 +1447,92 @@
                     }
 
 
-                    tr.querySelector('.rv').innerText =
+                    tr.querySelector('.rv').textContent =
                         v.toFixed(1);
 
-                    tr.querySelector('.r0').innerText =
+                    tr.querySelector('.r0').textContent =
                         p0.toFixed(1);
 
-                    tr.querySelector('.r10').innerText =
+                    tr.querySelector('.r10').textContent =
                         p10.toFixed(1);
 
-                    tr.querySelector('.racq').innerText =
+                    tr.querySelector('.racq').textContent =
                         acq.toFixed(1);
 
-                    tr.querySelector('.rglo').innerText =
-                        valg.toFixed(1);
+                    tr.querySelector('.rvalgroup').textContent =
+                        valgroup.toFixed(1);
 
-                    tr.querySelector('.rval').innerText =
-                        glo.toFixed(1);
+                    tr.querySelector('.rglobal').textContent =
+                        global.toFixed(1);
 
 
                     tV += v;
                     t0 += p0;
                     t10 += p10;
                     tAcq += acq;
-                    tGlo += valg;
-                    tVal += glo;
+                    tValgroup += valgroup;
+                    tGlobal += global;
 
-                });
+                }
+            );
 
-
-            document.getElementById('tot_v').innerText =
-                document.getElementById('som_v').innerText =
+            document.getElementById('tot_v').textContent =
+                document.getElementById('som_v').textContent =
                 tV.toFixed(1);
 
-            document.getElementById('tot_0t').innerText =
-                document.getElementById('som_0t').innerText =
+            document.getElementById('tot_0t').textContent =
+                document.getElementById('som_0t').textContent =
                 t0.toFixed(1);
 
-            document.getElementById('tot_10t').innerText =
-                document.getElementById('som_10t').innerText =
+            document.getElementById('tot_10t').textContent =
+                document.getElementById('som_10t').textContent =
                 t10.toFixed(1);
 
-            document.getElementById('tot_acq').innerText =
-                document.getElementById('som_acq').innerText =
+            document.getElementById('tot_acq').textContent =
+                document.getElementById('som_acq').textContent =
                 tAcq.toFixed(1);
 
-            document.getElementById('tot_glo').innerText =
-                document.getElementById('som_glo').innerText =
-                tGlo.toFixed(1);
+            document.getElementById('tot_valgroup').textContent =
+                document.getElementById('som_valgroup').textContent =
+                tValgroup.toFixed(1);
 
-            document.getElementById('tot_val').innerText =
-                document.getElementById('som_val').innerText =
-                tVal.toFixed(1);
+            document.getElementById('tot_global').textContent =
+                document.getElementById('som_global').textContent =
+                tGlobal.toFixed(1);
 
 
             /* =========================
                SALDOS SISTEMA
             ========================= */
 
-            const sysV =
+            var sysV =
                 parseFloat(
                     document.getElementById('sys_v').value
                 ) || 0;
 
-            const sys0 =
+            var sys0 =
                 parseFloat(
                     document.getElementById('sys_0t').value
                 ) || 0;
 
-            const sys10 =
+            var sys10 =
                 parseFloat(
                     document.getElementById('sys_10t').value
                 ) || 0;
 
-            const sysAcq =
+            var sysAcq =
                 parseFloat(
                     document.getElementById('sys_acq').value
                 ) || 0;
 
-            const sysGlo =
+            var sysValgroup =
                 parseFloat(
-                    document.getElementById('sys_glo').value
+                    document.getElementById('sys_valgroup').value
                 ) || 0;
 
-            const sysVal =
+            var sysGlobal =
                 parseFloat(
-                    document.getElementById('sys_val').value
+                    document.getElementById('sys_global').value
                 ) || 0;
 
 
@@ -1553,58 +1540,58 @@
                DIFERENÇAS
             ========================= */
 
-            const dV = tV - sysV;
-            const d0 = t0 - sys0;
-            const d10 = t10 - sys10;
-            const dAcq = tAcq - sysAcq;
-            const dGlo = tGlo - sysGlo;
-            const dVal = tVal - sysVal;
+            var dV = tV - sysV;
+            var d0 = t0 - sys0;
+            var d10 = t10 - sys10;
+            var dAcq = tAcq - sysAcq;
+            var dValgroup = tValgroup - sysValgroup;
+            var dGlobal = tGlobal - sysGlobal;
 
 
-            const elDifV =
+            var elDifV =
                 document.getElementById('dif_v');
 
-            const elDif0 =
+            var elDif0 =
                 document.getElementById('dif_0t');
 
-            const elDif10 =
+            var elDif10 =
                 document.getElementById('dif_10t');
 
-            const elDifAcq =
+            var elDifAcq =
                 document.getElementById('dif_acq');
 
-            const elDifGlo =
-                document.getElementById('dif_glo');
+            var elDifValgroup =
+                document.getElementById('dif_valgroup');
 
-            const elDifVal =
-                document.getElementById('dif_val');
+            var elDifGlobal =
+                document.getElementById('dif_global');
 
 
-            elDifV.innerText = dV.toFixed(1);
-            elDif0.innerText = d0.toFixed(1);
-            elDif10.innerText = d10.toFixed(1);
-            elDifAcq.innerText = dAcq.toFixed(1);
-            elDifGlo.innerText = dGlo.toFixed(1);
-            elDifVal.innerText = dVal.toFixed(1);
+            elDifV.textContent = dV.toFixed(1);
+            elDif0.textContent = d0.toFixed(1);
+            elDif10.textContent = d10.toFixed(1);
+            elDifAcq.textContent = dAcq.toFixed(1);
+            elDifValgroup.textContent = dValgroup.toFixed(1);
+            elDifGlobal.textContent = dGlobal.toFixed(1);
 
 
             /* =========================
                CORES DAS DIFERENÇAS
             ========================= */
 
-            const listaDifs = [
+            var listaDifs = [
 
                 { el: elDifV, val: dV },
                 { el: elDif0, val: d0 },
                 { el: elDif10, val: d10 },
                 { el: elDifAcq, val: dAcq },
-                { el: elDifGlo, val: dGlo },
-                { el: elDifVal, val: dVal }
+                { el: elDifValgroup, val: dValgroup },
+                { el: elDifGlobal, val: dGlobal }
 
             ];
 
 
-            listaDifs.forEach(item => {
+            listaDifs.forEach(function (item) {
 
                 if (item.val < 0) {
 
@@ -1635,20 +1622,13 @@
            CHECKBOX
         ============================================================ */
 
-        function unck(el, index) {
-
-            document
-                .getElementsByName(el.name)
-                .forEach(c => {
-
-                    if (c !== el) {
-
-                        c.checked = false;
-
-                    }
-
-                });
-
+        function unck(el) {
+            var opcoes = document.getElementsByName(el.name);
+            for (var i = 0; i < opcoes.length; i++) {
+                if (opcoes[i] !== el) {
+                    opcoes[i].checked = false;
+                }
+            }
         }
 
 
@@ -1658,10 +1638,10 @@
 
         function validarAcesso() {
 
-            const u =
+            var u =
                 document.getElementById('user_in').value;
 
-            const p =
+            var p =
                 document.getElementById('pass_in').value;
 
 
@@ -1678,23 +1658,11 @@
 
 
                 render();
+                restaurarRascunho();
+                calc();
 
-
-                setInterval(() => {
-
-                    document.getElementById('current-time')
-                        .innerText =
-                        new Date().toLocaleString('pt-BR', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            second: '2-digit',
-                            hour12: false
-                        });
-
-                }, 1000);
+                atualizarRelogio();
+                setInterval(atualizarRelogio, 1000);
 
             }
 
@@ -1714,36 +1682,11 @@
         ============================================================ */
 
         function mostrarAlertaCustomizado(msg) {
-
-            const modal =
-                document.getElementById('custom-alert');
-
-
-            document.getElementById('alert-title')
-                .innerText = "ATENÇÃO!";
-
-
-            document.getElementById('alert-msg')
-                .innerText = msg;
-
-
-            document.getElementById('alert-btns')
-                .innerHTML = `
-
-                    <button
-                        class="btn-alert-ok"
-                        onclick="
-                            document.getElementById('custom-alert').style.display='none'
-                        "
-                    >
-                        OK
-                    </button>
-
-                `;
-
-
-            modal.style.display = 'flex';
-
+            document.getElementById('alert-title').textContent = 'ATENÇÃO!';
+            document.getElementById('alert-msg').textContent = msg;
+            document.getElementById('alert-btns').innerHTML =
+                '<button class="btn-alert-ok" onclick="fecharAlerta()">OK</button>';
+            document.getElementById('custom-alert').style.display = 'flex';
         }
 
 
@@ -1752,122 +1695,29 @@
         ============================================================ */
 
         function confirmarLimpeza() {
-
-            document.getElementById('alert-msg')
-                .innerText =
-                "Deseja realmente limpar todos os dados?";
-
-
-            document.getElementById('alert-btns')
-                .innerHTML = `
-
-                    <button
-                        onclick="limparApenasDados()"
-                        class="btn-alert-ok"
-                    >
-                        SIM
-                    </button>
-
-                    <button
-                        onclick="
-                            document.getElementById('custom-alert').style.display='none'
-                        "
-                        style="
-                            padding:12px;
-                            border:none;
-                            border-radius:5px;
-                            cursor:pointer;
-                            margin-left:5px;
-                        "
-                    >
-                        NÃO
-                    </button>
-
-                `;
-
-
-            document.getElementById('custom-alert')
-                .style.display = 'flex';
-
+            document.getElementById('alert-title').textContent = 'ATENÇÃO!';
+            document.getElementById('alert-msg').textContent =
+                'Deseja realmente limpar todos os dados?';
+            document.getElementById('alert-btns').innerHTML =
+                '<button class="btn-alert-ok" onclick="limparApenasDados()">SIM</button> ' +
+                '<button class="btn-alert-ok" onclick="fecharAlerta()">NÃO</button>';
+            document.getElementById('custom-alert').style.display = 'flex';
         }
 
 
         function limparApenasDados() {
+            Array.prototype.forEach.call(document.querySelectorAll(seletorRascunho), function (campo) {
+                if (campo.type === 'checkbox') {
+                    campo.checked = false;
+                } else {
+                    campo.value = '';
+                }
+            });
 
-            /* Limpa pesos */
-            document
-                .querySelectorAll('#table-body .peso')
-                .forEach(input => {
-
-                    input.value = '';
-
-                });
-
-
-            /* Limpa checkboxes */
-            document
-                .querySelectorAll(
-                    '#table-body input[type="checkbox"]'
-                )
-                .forEach(chk => {
-
-                    chk.checked = false;
-
-                });
-
-
-            /* Limpa seletores */
-            document
-                .querySelectorAll(
-                    '#table-body .select-resina'
-                )
-                .forEach(select => {
-
-                    select.value = '';
-
-                    /* Reativa checkboxes do MIX */
-                    const index =
-                        select.id.split('-')[1];
-
-                    [25,50,75,100].forEach(v => {
-
-                        const chk =
-                            document.getElementById(
-                                `chk-${index}-${v}`
-                            );
-
-                        if (chk) {
-
-                            chk.disabled = false;
-
-                        }
-
-                    });
-
-                });
-
-
-            /* Limpa saldos sistema */
-            document.getElementById('sys_v').value = '';
-            document.getElementById('sys_0t').value = '';
-            document.getElementById('sys_10t').value = '';
-            document.getElementById('sys_acq').value = '';
-            document.getElementById('sys_glo').value = '';
-            document.getElementById('sys_val').value = '';
-
-
-            /* Limpa responsável */
-            document.getElementById('resp').value = '';
-
-
-            /* Recalcula */
+            atualizarOpcoesMix();
             calc();
-
-
-            /* Fecha alerta */
-            document.getElementById('custom-alert')
-                .style.display = 'none';
-
+            salvarRascunho();
+            fecharAlerta();
         }
 
 
@@ -1884,477 +1734,209 @@
         ============================================================ */
 
         function enviarEmail() {
-
-            /* ========================================================
-               1. RESPONSÁVEL
-            ======================================================== */
-
-            const resp =
-                document.getElementById('resp')
-                    .value
-                    .trim();
-
-
-            if (!resp) {
-
-                mostrarAlertaCustomizado(
-                    "Preencha o seu nome no campo RESPONSÁVEL."
-                );
-
+            var responsavel = document.getElementById('resp').value.trim();
+            if (!responsavel) {
+                mostrarAlertaCustomizado('Preencha o seu nome no campo RESPONSÁVEL.');
                 return;
-
             }
 
-
-            /* ========================================================
-               2. SALDOS DO SISTEMA
-            ======================================================== */
-
-            const camposSistema = [
-
-                {
-                    id: 'sys_v',
-                    nome: 'PET VIRGEM (0010006)'
-                },
-
-                {
-                    id: 'sys_0t',
-                    nome: 'PCR 0T (0010048)'
-                },
-
-                {
-                    id: 'sys_10t',
-                    nome: 'PCR 10T (0010030)'
-                },
-
-                {
-                    id: 'sys_acq',
-                    nome: 'ACQUAMIX (0010023)'
-                },
-
-                {
-                    id: 'sys_glo',
-                    nome: 'VALGROUP (0010066)'
-                },
-
-                {
-                    id: 'sys_val',
-                    nome: 'PCR GLOBAL (0010080)'
-                }
-
+            var resinas = [
+                {id: 'v', nome: 'PET VIRGEM (0010006)'},
+                {id: '0t', nome: 'PCR 0T (0010048)'},
+                {id: '10t', nome: 'PCR 10T (0010030)'},
+                {id: 'acq', nome: 'ACQUAMIX (0010023)'},
+                {id: 'valgroup', nome: 'VALGROUP (0010066)'},
+                {id: 'global', nome: 'PCR GLOBAL (0010080)'}
             ];
-
-
-            const camposSistemaVazios =
-                camposSistema.filter(campo => {
-
-                    return document
-                        .getElementById(campo.id)
-                        .value
-                        .trim() === "";
-
-                });
-
-
-            if (camposSistemaVazios.length > 0) {
-
-                let mensagem =
-                    "Preencha os saldos na linha SISTEMA.";
-
-
-                if (
-                    camposSistemaVazios.length === 1
-                ) {
-
-                    mensagem +=
-                        "\n\nCampo pendente:";
-
-                    mensagem +=
-                        "\n" +
-                        camposSistemaVazios[0].nome;
-
-                }
-
-                else {
-
-                    mensagem +=
-                        "\n\nCampos pendentes:";
-
-
-                    camposSistemaVazios.forEach(campo => {
-
-                        mensagem +=
-                            "\n• " +
-                            campo.nome;
-
-                    });
-
-                }
-
-
-                mensagem +=
-                    "\n\nCaso não exista saldo, informe 0.";
-
-
+            var saldosVazios = resinas.filter(function (resina) {
+                return document.getElementById('sys_' + resina.id).value.trim() === '';
+            });
+            if (saldosVazios.length) {
+                var campos = saldosVazios.map(function (resina) {
+                    return '• ' + resina.nome;
+                }).join('\n');
                 mostrarAlertaCustomizado(
-                    mensagem
+                    'Preencha os saldos na linha SISTEMA.\n\n' + campos +
+                    '\n\nCaso não exista saldo, informe 0.'
                 );
-
-
                 return;
-
             }
 
-
-            /* ========================================================
-               3. PONTOS DE CONTAGEM
-            ======================================================== */
-
-            const pontosVazios = [];
-
-
-            itens.forEach((it, i) => {
-
-                const campoPeso =
-                    document.getElementById(
-                        `peso-${i}`
-                    );
-
-
-                /*
-                 * IMPORTANTE:
-                 * value === "" significa vazio.
-                 *
-                 * Se o usuário digitar 0:
-                 * value será "0"
-                 * e NÃO será considerado vazio.
-                 */
-
-                if (
-                    campoPeso.value.trim() === ""
-                ) {
-
-                    pontosVazios.push(
-                        it.p
-                    );
-
-                }
-
+            var pontosVazios = itens.filter(function (item, indice) {
+                return document.getElementById('peso-' + indice).value.trim() === '';
             });
-
-
-            if (pontosVazios.length > 0) {
-
-                let mensagem =
-                    "Existem pontos de contagem sem preenchimento.";
-
-
-                /*
-                 * Se forem poucos pontos,
-                 * mostra todos.
-                 */
-
-                if (
-                    pontosVazios.length <= 8
-                ) {
-
-                    mensagem +=
-                        "\n\nPontos pendentes:";
-
-
-                    pontosVazios.forEach(ponto => {
-
-                        mensagem +=
-                            "\n• " +
-                            ponto;
-
-                    });
-
-                }
-
-                /*
-                 * Se forem muitos,
-                 * evita uma janela enorme.
-                 */
-
-                else {
-
-                    mensagem +=
-                        "\n\nExistem " +
-                        pontosVazios.length +
-                        " pontos sem preenchimento.";
-
-                    mensagem +=
-                        "\n\nVerifique a tabela antes de enviar.";
-
-                }
-
-
-                mensagem +=
-                    "\n\nCaso o ponto esteja vazio fisicamente, informe 0.";
-
-
+            if (pontosVazios.length) {
+                var pontos = pontosVazios.length <= 8
+                    ? pontosVazios.map(function (item) { return '• ' + item.p; }).join('\n')
+                    : 'Existem ' + pontosVazios.length + ' pontos sem preenchimento. Verifique a tabela.';
                 mostrarAlertaCustomizado(
-                    mensagem
+                    'Existem pontos de contagem sem preenchimento.\n\n' + pontos +
+                    '\n\nCaso o ponto esteja vazio fisicamente, informe 0.'
                 );
-
-
                 return;
-
             }
 
-
-            /* ========================================================
-               4. DATA / HORA
-            ======================================================== */
-
-            const dt =
-                document.getElementById(
-                    'current-time'
-                ).innerText;
-
-
-            /* ========================================================
-               5. TOTAIS FÍSICOS
-            ======================================================== */
-
-            const tV =
-                document.getElementById(
-                    'tot_v'
-                ).innerText;
-
-            const t0 =
-                document.getElementById(
-                    'tot_0t'
-                ).innerText;
-
-            const t10 =
-                document.getElementById(
-                    'tot_10t'
-                ).innerText;
-
-            const tAcq =
-                document.getElementById(
-                    'tot_acq'
-                ).innerText;
-
-            const tGlo =
-                document.getElementById(
-                    'tot_glo'
-                ).innerText;
-
-            const tVal =
-                document.getElementById(
-                    'tot_val'
-                ).innerText;
-
-
-            /* ========================================================
-               6. SALDOS DO SISTEMA
-            ======================================================== */
-
-            const sysV =
-                document.getElementById(
-                    'sys_v'
-                ).value;
-
-            const sys0 =
-                document.getElementById(
-                    'sys_0t'
-                ).value;
-
-            const sys10 =
-                document.getElementById(
-                    'sys_10t'
-                ).value;
-
-            const sysAcq =
-                document.getElementById(
-                    'sys_acq'
-                ).value;
-
-            const sysGlo =
-                document.getElementById(
-                    'sys_glo'
-                ).value;
-
-            const sysVal =
-                document.getElementById(
-                    'sys_val'
-                ).value;
-
-
-            /* ========================================================
-               7. DIFERENÇAS
-            ======================================================== */
-
-            const dV =
-                document.getElementById(
-                    'dif_v'
-                ).innerText;
-
-            const d0 =
-                document.getElementById(
-                    'dif_0t'
-                ).innerText;
-
-            const d10 =
-                document.getElementById(
-                    'dif_10t'
-                ).innerText;
-
-            const dAcq =
-                document.getElementById(
-                    'dif_acq'
-                ).innerText;
-
-            const dGlo =
-                document.getElementById(
-                    'dif_glo'
-                ).innerText;
-
-            const dVal =
-                document.getElementById(
-                    'dif_val'
-                ).innerText;
-
-
-            /* ========================================================
-               8. DETALHAMENTO DOS PONTOS
-            ======================================================== */
-
-            let detalhePontos =
-                "--- DETALHAMENTO DOS PONTOS DE CONTAGEM ---%0D%0A";
-
-
-            itens.forEach((it, i) => {
-
-                const pesoVal =
-                    document.getElementById(
-                        `peso-${i}`
-                    ).value;
-
-
-                let linha =
-                    `- ${it.p} (${it.l}): ${pesoVal} KG`;
-
-
-                if (it.type === "MIX") {
-
-                    const select =
-                        document.getElementById(
-                            `sel-${i}`
-                        );
-
-
-                    if (
-                        !select ||
-                        !select.value
-                    ) {
-
-                        linha +=
-                            ` | [MIX -> NENHUMA RESINA SELECIONADA (100% PET)]`;
-
-                    }
-
-                    else {
-
-                        const txtResina =
-                            select.options[
-                                select.selectedIndex
-                            ].text;
-
-
-                        const chk =
-                            document.querySelector(
-                                `input[name="m${i}"]:checked`
-                            );
-
-
-                        const proporcao =
-                            chk
-                                ? chk.dataset.val + "%"
-                                : "0% (Apenas PET)";
-
-
-                        linha +=
-                            ` | [MIX -> Resina: ${txtResina} / Proporção: ${proporcao}]`;
-
-                    }
-
-                }
-
-                else {
-
-                    linha +=
-                        ` | [Carga Fixa Base: ${it.type}]`;
-
-                }
-
-
-                detalhePontos +=
-                    linha +
-                    "%0D%0A";
-
+            var balanco = resinas.map(function (resina, indice) {
+                var total = document.getElementById('tot_' + resina.id).textContent;
+                var saldo = document.getElementById('sys_' + resina.id).value;
+                var diferenca = document.getElementById('dif_' + resina.id).textContent;
+                return (indice + 1) + '. ' + resina.nome + ' -> Contagem: ' + total +
+                    ' KG | Saldo Sistema: ' + saldo + ' KG | Diferença: ' + diferenca + ' KG';
             });
 
+            var detalhes = itens.map(function (item, indice) {
+                var peso = document.getElementById('peso-' + indice).value;
+                var linha = '- ' + item.p + ' (' + item.l + '): ' + peso + ' KG';
+                if (item.type !== 'MIX') {
+                    return linha + ' | [Carga Fixa Base: ' + item.type + ']';
+                }
 
-            /* ========================================================
-               9. ASSUNTO DO E-MAIL
-            ======================================================== */
+                var select = document.getElementById('sel-' + indice);
+                if (!select.value) {
+                    return linha + ' | [MIX -> NENHUMA RESINA SELECIONADA (100% PET)]';
+                }
 
-            const ass =
-                `Inventário de Resinas - ${resp}`;
+                var nome = select.options[select.selectedIndex].text;
+                var marcacao = document.querySelector('input[name="m' + indice + '"]:checked');
+                var proporcao = '0% (Apenas PET)';
+                if (select.value === '0010023') {
+                    proporcao = '100%';
+                } else if (marcacao) {
+                    proporcao = marcacao.getAttribute('data-val') + '%';
+                }
+                return linha + ' | [MIX -> Resina: ' + nome + ' / Proporção: ' + proporcao + ']';
+            });
 
+            var assunto = 'Inventário de Resinas - ' + responsavel;
+            var corpo = [
+                'RELATÓRIO DE INVENTÁRIO DE RESINAS',
+                'Data/Hora: ' + document.getElementById('current-time').textContent,
+                'Responsável: ' + responsavel,
+                '',
+                '--- BALANÇO DE SALDOS COMPLETO ---'
+            ].concat(balanco, ['', '--- DETALHAMENTO DOS PONTOS DE CONTAGEM ---'],
+                detalhes, ['-------------------------------------------', 'Enviado via App Inventário Spiltag.']
+            ).join('\r\n');
 
-            /* ========================================================
-               10. CORPO DO E-MAIL
-            ======================================================== */
+            var destino = 'mailto:joao.pedroso@spiltag.com?cc=quenia.oliveira@spiltag.com' +
+                '&subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(corpo);
 
-            const corpo =
-
-                `RELATÓRIO DE INVENTÁRIO DE RESINAS%0D%0A` +
-
-                `Data/Hora: ${dt}%0D%0A` +
-
-                `Responsável: ${resp}%0D%0A%0D%0A` +
-
-                `--- BALANÇO DE SALDOS COMPLETO ---%0D%0A` +
-
-                `1. PET VIRGEM (0010006) -> Contagem: ${tV} KG | Saldo Sistema: ${sysV} KG | Diferença: ${dV} KG%0D%0A` +
-
-                `2. PCR 0T (0010048)     -> Contagem: ${t0} KG | Saldo Sistema: ${sys0} KG | Diferença: ${d0} KG%0D%0A` +
-
-                `3. PCR 10T (0010030)    -> Contagem: ${t10} KG | Saldo Sistema: ${sys10} KG | Diferença: ${d10} KG%0D%0A` +
-
-                `4. ACQUAMIX (0010023)   -> Contagem: ${tAcq} KG | Saldo Sistema: ${sysAcq} KG | Diferença: ${dAcq} KG%0D%0A` +
-
-                `5. VALGROUP (0010066)   -> Contagem: ${tGlo} KG | Saldo Sistema: ${sysGlo} KG | Diferença: ${dGlo} KG%0D%0A` +
-
-                `6. PCR GLOBAL (0010080) -> Contagem: ${tVal} KG | Saldo Sistema: ${sysVal} KG | Diferença: ${dVal} KG%0D%0A%0D%0A` +
-
-                detalhePontos +
-
-                `-------------------------------------------%0D%0A` +
-
-                `Enviado via App Inventário Spiltag.`;
-
-
-            /* ========================================================
-               11. ABRE O OUTLOOK / CLIENTE DE E-MAIL
-            ======================================================== */
-
-            window.location.href =
-                `mailto:joao.pedroso@spiltag.com` +
-
-                `?cc=quenia.oliveira@spiltag.com` +
-
-                `&subject=${encodeURIComponent(ass)}` +
-
-                `&body=${corpo}`;
-
+            mostrarAlertaCustomizado(
+                'Se o e-mail não abrir ou o texto vier incompleto, copie o relatório abaixo e cole no Outlook.'
+            );
+            document.getElementById('alert-title').textContent = 'RELATÓRIO';
+            var botoes = document.getElementById('alert-btns');
+            var texto = document.createElement('textarea');
+            texto.className = 'relatorio-texto';
+            texto.readOnly = true;
+            texto.value = corpo;
+            texto.setAttribute('aria-label', 'Texto do relatório');
+            botoes.insertBefore(texto, botoes.firstChild);
+            var link = document.createElement('a');
+            link.className = 'btn-alert-ok';
+            link.href = destino;
+            link.textContent = 'ABRIR E-MAIL';
+            botoes.insertBefore(link, botoes.lastChild);
+            botoes.insertBefore(document.createTextNode(' '), botoes.lastChild);
+            link.click();
         }
 
+
+        function atualizarRelogio() {
+            document.getElementById('current-time').textContent =
+                new Date().toLocaleString('pt-BR', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: false
+                });
+        }
+
+        function fecharAlerta() {
+            document.getElementById('custom-alert').style.display = 'none';
+        }
+
+        function imprimirPDF() {
+            if (modoTablet || typeof window.print !== 'function') {
+                mostrarAlertaCustomizado(
+                    'No Chrome, abra o menu ⋮, toque em Compartilhar → Imprimir e selecione Salvar como PDF.'
+                );
+                return;
+            }
+            window.print();
+        }
+
+        var seletorRascunho = '#resp, input[id^="sys_"], #table-body input, #table-body select';
+        var chaveRascunho = 'spiltag:contagem-resina:rascunho:v1:' +
+            window.location.pathname.replace(/[^/]*$/, '');
+
+        function atualizarOpcoesMix() {
+            Array.prototype.forEach.call(
+                document.querySelectorAll('#table-body .select-resina'),
+                function (select) {
+                    tratarMudancaResina(select, select.id.split('-')[1]);
+                }
+            );
+        }
+
+        function mostrarFalhaRascunho(mensagem) {
+            var aviso = document.getElementById('rascunho-status');
+            aviso.textContent = mensagem;
+            aviso.hidden = !mensagem;
+        }
+
+        function salvarRascunho() {
+            var dados = {};
+            Array.prototype.forEach.call(document.querySelectorAll(seletorRascunho), function (campo) {
+                if (campo.type === 'checkbox') {
+                    if (campo.checked) {
+                        dados[campo.id] = true;
+                    }
+                } else if (campo.value !== '') {
+                    dados[campo.id] = campo.value;
+                }
+            });
+
+            try {
+                if (Object.keys(dados).length) {
+                    window.localStorage.setItem(chaveRascunho, JSON.stringify(dados));
+                } else {
+                    window.localStorage.removeItem(chaveRascunho);
+                }
+                mostrarFalhaRascunho('');
+            } catch (erro) {
+                mostrarFalhaRascunho('O Chrome não conseguiu atualizar o rascunho neste dispositivo.');
+            }
+        }
+
+        function restaurarRascunho() {
+            try {
+                var dados = JSON.parse(window.localStorage.getItem(chaveRascunho)) || {};
+                Array.prototype.forEach.call(document.querySelectorAll(seletorRascunho), function (campo) {
+                    if (campo.type === 'checkbox') {
+                        campo.checked = dados[campo.id] === true;
+                    } else if (typeof dados[campo.id] === 'string') {
+                        campo.value = dados[campo.id];
+                    }
+                });
+                atualizarOpcoesMix();
+            } catch (erro) {
+                mostrarFalhaRascunho('O Chrome não conseguiu recuperar o rascunho neste dispositivo.');
+            }
+        }
+
+        function salvarSeCampoDeContagem(evento) {
+            if (evento.target.matches(seletorRascunho)) {
+                salvarRascunho();
+            }
+        }
+
+        var areaContagem = document.getElementById('app-content');
+        areaContagem.addEventListener('input', salvarSeCampoDeContagem);
+        areaContagem.addEventListener('change', salvarSeCampoDeContagem);
     </script>
 
 </body>
